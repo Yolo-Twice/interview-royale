@@ -1,4 +1,5 @@
 import type { BugReport } from "../types/bugReport"
+import { buildApiUrl } from "~/lib/api/api-client"
 
 export async function submitBugReport(payload: BugReport): Promise<void> {
   try {
@@ -18,7 +19,7 @@ export async function submitBugReport(payload: BugReport): Promise<void> {
       formData.append("screenshot", payload.screenshot)
     }
 
-    const response = await fetch("/api/bug-reports", {
+    const response = await fetch(buildApiUrl("/bug-reports"), {
       method: "POST",
       body: formData,
     })

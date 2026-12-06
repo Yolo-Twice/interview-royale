@@ -21,12 +21,19 @@ export class ApiRateLimitError extends Error {
   }
 }
 
-function buildApiUrl(path: string) {
+export function buildApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
     return path
   }
 
-  return `${API_URL}${path.startsWith("/") ? path : `/${path}`}`
+  const cleanPath = path.startsWith("/") ? path : `/${path}`
+  const base = (API_URL || "").replace(/\/+$/, "")
+
+  if (base.endsWith("/api") && cleanPath.startsWith("/api/")) {
+    return `${base}${cleanPath.slice(4)}`
+  }
+
+  return `${base}${cleanPath}`
 }
 
 async function getAuthenticatedUser(): Promise<User> {
