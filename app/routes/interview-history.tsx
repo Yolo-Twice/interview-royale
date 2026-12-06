@@ -1,9 +1,17 @@
 import { useMemo, useState, useEffect } from "react"
-import { ArrowUpRight, Search, Sparkles, TrendingUp, TrendingDown } from "lucide-react"
+import { ArrowUpRight, Loader2, Search, Sparkles, Trash2, TrendingUp, TrendingDown } from "lucide-react"
 import { Link } from "react-router"
 import { useAuth } from "~/contexts/auth-provider"
 
 import { Button } from "~/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog"
 import { authenticatedFetch } from "~/lib/api/api-client"
 import { Input } from "~/components/ui/input"
 import { getUserProfile } from "~/lib/api/users"
@@ -196,6 +204,55 @@ export default function InterviewHistory() {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   )
+  const [sessionToDelete, setSessionToDelete] =
+    useState<InterviewSession | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteFeedback, setDeleteFeedback] = useState<{
+    type: "success" | "error"
+    message: string
+  } | null>(null)
+
+  const handleConfirmDelete = async () => {
+    if (!sessionToDelete || isDeleting) return
+
+    setIsDeleting(true)
+    setDeleteFeedback(null)
+
+    try {
+      const response = await authenticatedFetch(
+        `/interview-sessions/${sessionToDelete.id}`,
+        { method: "DELETE" }
+      )
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "Failed to delete interview session.")
+      }
+
+      const deletedId = sessionToDelete.id
+      setSessions((prev) => prev.filter((session) => session.id !== deletedId))
+      if (selectedSessionId === deletedId) {
+        setSelectedSessionId(null)
+      }
+      setSessionToDelete(null)
+      setDeleteFeedback({
+        type: "success",
+        message: "Interview session deleted.",
+      })
+    } catch (error) {
+      console.error("Failed to delete interview session:", error)
+      setSessionToDelete(null)
+      setDeleteFeedback({
+        type: "error",
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : "Failed to delete interview session. Please try again.",
+      })
+    } finally {
+      setIsDeleting(false)
+    }
+  }
 
   const filteredSessions = useMemo(() => {
     return sessions.filter((session) => {
@@ -326,6 +383,26 @@ export default function InterviewHistory() {
         </Button>
       </section>
 
+      {deleteFeedback ? (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm ${
+            deleteFeedback.type === "success"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-destructive/30 bg-destructive/10 text-destructive"
+          }`}
+        >
+          <span>{deleteFeedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteFeedback(null)}
+            className="text-xs font-medium underline-offset-2 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       <section className="rounded-2xl border bg-card px-4 py-3 shadow-sm ring-1 ring-border/40">
         <div className="grid gap-2 lg:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))]">
           <div className="relative">
@@ -447,14 +524,26 @@ export default function InterviewHistory() {
                 key={session.id}
                 className="rounded-2xl border bg-card p-4 shadow-sm ring-1 ring-border/40 transition-all duration-200 hover:ring-primary/30"
               >
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span>{session.type}</span>
-                  <span>•</span>
-                  <span>{session.difficulty}</span>
-                  <span>•</span>
-                  <span>{session.dateLabel}</span>
-                  <span>•</span>
-                  <span>{session.duration}</span>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span>{session.type}</span>
+                    <span>•</span>
+                    <span>{session.difficulty}</span>
+                    <span>•</span>
+                    <span>{session.dateLabel}</span>
+                    <span>•</span>
+                    <span>{session.duration}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Delete ${session.title}`}
+                    className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => setSessionToDelete(session)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
                 </div>
 
                 <h2 className="mt-1.5 text-base font-semibold">
@@ -594,6 +683,56 @@ export default function InterviewHistory() {
           </div>
         </div>
       </section>
+
+      <Dialog
+        open={Boolean(sessionToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setSessionToDelete(null)
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Interview?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{" "}
+              <span className="font-medium text-foreground">
+                {sessionToDelete?.title}
+              </span>
+              {sessionToDelete?.dateLabel
+                ? ` (${sessionToDelete.dateLabel})`
+                : ""}
+              ? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSessionToDelete(null)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Sheet
         open={Boolean(selectedSession)}
