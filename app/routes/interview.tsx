@@ -317,15 +317,6 @@ export default function LiveInterviewPage() {
     setMessages(newMessages)
     setInputValue("")
 
-    const userMessageCount = newMessages.filter((m) => m.role === "user").length
-    if (
-      sessionInterviewType === "topic" &&
-      userMessageCount >= sessionTotalQuestions
-    ) {
-      handleEndSession(newMessages)
-      return
-    }
-
     setIsTyping(true)
 
     try {
