@@ -47,6 +47,10 @@ function getInterviewErrorMessage(error: unknown, fallback: string) {
     return INTERVIEW_RATE_LIMIT_MESSAGE
   }
 
+  if (error instanceof Error && error.message) {
+    return error.message
+  }
+
   return fallback
 }
 
@@ -54,6 +58,7 @@ export default function LiveInterviewPage() {
   const { user } = useAuth()
   const location = useLocation()
   const config = location.state as {
+    interviewType?: "topic" | "resume"
     interviewFocus?: string
     technology?: string
     difficulty?: string
@@ -64,6 +69,12 @@ export default function LiveInterviewPage() {
   const sessionIdToResume = searchParams.get("sessionId")
 
   const [interviewId, setInterviewId] = useState<string | null>(null)
+  const [sessionInterviewType, setSessionInterviewType] = useState<
+    "topic" | "resume"
+  >(config?.interviewType === "resume" ? "resume" : "topic")
+  const [sessionTotalQuestions, setSessionTotalQuestions] = useState<number>(
+    config?.numberOfQuestions ?? (config?.interviewType === "resume" ? 6 : 5)
+  )
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isCompleted, setIsCompleted] = useState(false)
   const [isTyping, setIsTyping] = useState(false)
@@ -115,9 +126,18 @@ export default function LiveInterviewPage() {
         if (sessionIdToResume) {
           const response = await authenticatedFetch(`/interview-sessions/${sessionIdToResume}`)
           const data = await response.json()
+          if (!response.ok) {
+            throw new Error(data?.error || "Session not found")
+          }
           if (data.success && data.data) {
             setInterviewId(data.data.sessionId)
             sessionStorage.setItem("interviewSessionId", data.data.sessionId)
+            if (data.data.interviewType === "resume" || data.data.interviewType === "topic") {
+              setSessionInterviewType(data.data.interviewType)
+            }
+            if (typeof data.data.totalQuestions === "number") {
+              setSessionTotalQuestions(data.data.totalQuestions)
+            }
             
             if (data.data.messages && data.data.messages.length > 0) {
               setMessages(data.data.messages.map((m: any) => ({
@@ -138,19 +158,44 @@ export default function LiveInterviewPage() {
             throw new Error("Session not found")
           }
         } else {
+          const interviewType = config?.interviewType === "resume" ? "resume" : "topic"
+          const defaultQuestions = interviewType === "resume" ? 6 : 5
+          const requestedQuestions = config?.numberOfQuestions ?? defaultQuestions
+
+          const startPayload =
+            interviewType === "resume"
+              ? {
+                  interviewType: "resume",
+                  numberOfQuestions: requestedQuestions,
+                  userId: user.uid,
+                }
+              : {
+                  interviewType: "topic",
+                  interviewFocus: config?.interviewFocus || "React",
+                  technology: config?.technology || "JavaScript",
+                  difficulty: config?.difficulty || "Mid-Level",
+                  numberOfQuestions: requestedQuestions,
+                  userId: user.uid,
+                }
+
           const response = await authenticatedFetch("/interviews/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              interviewFocus: config?.interviewFocus || "React",
-              technology: config?.technology || "JavaScript",
-              difficulty: config?.difficulty || "Mid-Level",
-              numberOfQuestions: config?.numberOfQuestions || 5,
-              userId: user.uid,
-            }),
+            body: JSON.stringify(startPayload),
           })
-          const data = await response.json()
+          const data = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            throw new Error(
+              data?.error || "Failed to start interview. Please try again."
+            )
+          }
           setInterviewId(data.sessionId)
+          if (data.interviewType === "resume" || data.interviewType === "topic") {
+            setSessionInterviewType(data.interviewType)
+          }
+          if (typeof data.totalQuestions === "number") {
+            setSessionTotalQuestions(data.totalQuestions)
+          }
           sessionStorage.setItem("interviewSessionId", data.sessionId)
           setMessages([
             {
@@ -273,7 +318,10 @@ export default function LiveInterviewPage() {
     setInputValue("")
 
     const userMessageCount = newMessages.filter((m) => m.role === "user").length
-    if (userMessageCount >= (config?.numberOfQuestions || 5)) {
+    if (
+      sessionInterviewType === "topic" &&
+      userMessageCount >= sessionTotalQuestions
+    ) {
       handleEndSession(newMessages)
       return
     }
@@ -289,10 +337,17 @@ export default function LiveInterviewPage() {
           answer,
         }),
       })
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(
+          data?.error ||
+            "Sorry, I encountered an error while processing your answer."
+        )
+      }
 
       if (data.status === "completed") {
         setIsCompleted(true)
+        await handleEndSession(newMessages)
       } else if (data.nextQuestion || data.message) {
         const aiMessage: ChatMessage = {
           id: (Date.now() + 1).toString(),
