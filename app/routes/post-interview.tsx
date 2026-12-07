@@ -29,6 +29,7 @@ import {
   AccordionTrigger,
 } from "~/components/ui/accordion"
 import { Skeleton } from "~/components/ui/skeleton"
+import { useAuth } from "~/contexts/auth-provider"
 import { authenticatedFetch } from "~/lib/api/api-client"
 
 // Type Definitions
@@ -179,15 +180,18 @@ function getPerformanceLabel(score: number): ScoreTag {
 export default function PostInterviewPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const { user, loading: authLoading } = useAuth()
   const [isLoading, setIsLoading] = useState(true)
   const [report, setReport] = useState<InterviewReport | null>(null)
 
   useEffect(() => {
+    if (authLoading) return
+
     const fetchReport = async () => {
       const sessionId =
         searchParams.get("sessionId") ||
         sessionStorage.getItem("interviewSessionId")
-      if (!sessionId) {
+      if (!sessionId || !user) {
         setReport(MOCK_REPORT)
         setIsLoading(false)
         return
@@ -197,15 +201,19 @@ export default function PostInterviewPage() {
         const response = await authenticatedFetch(
           `/interview-sessions/${sessionId}`
         )
-        const json = await response.json()
+        const json = await response.json().catch(() => ({}))
 
-        if (json.success && json.data) {
+        if (response.ok && json.success && json.data) {
           const data = json.data
+          const roleLabel =
+            data.interviewType === "resume"
+              ? "Resume-Based"
+              : data.role || data.interviewFocus || "Technical"
           const formattedReport: InterviewReport = {
             id: data.sessionId,
-            title: `${data.role} Interview`,
-            role: data.role,
-            difficulty: data.difficulty,
+            title: `${roleLabel} Interview`,
+            role: roleLabel,
+            difficulty: data.difficulty || "Adaptive",
             date: new Date(data.createdAt || Date.now()).toLocaleDateString(
               "en-US",
               { month: "short", day: "numeric", year: "numeric" }
@@ -261,7 +269,7 @@ export default function PostInterviewPage() {
     }
 
     fetchReport()
-  }, [navigate, searchParams])
+  }, [authLoading, navigate, searchParams, user])
 
   if (isLoading) {
     return <ReportSkeleton />
