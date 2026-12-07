@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { FileText, Code, Briefcase, Globe, UploadCloud } from "lucide-react"
 import { Input } from "~/components/ui/input"
 import { Button } from "~/components/ui/button"
@@ -11,6 +11,7 @@ interface ProfessionalPresenceProps {
   onFormChange: (field: keyof ProfileFormData, value: any) => void
   onResumeUpload?: (file: File) => void
   onResumeRemove?: () => void
+  onResumeView?: () => void | Promise<void>
   uploadError?: string | null
 }
 
@@ -21,9 +22,11 @@ export function ProfessionalPresence({
   onFormChange,
   onResumeUpload,
   onResumeRemove,
+  onResumeView,
   uploadError,
 }: ProfessionalPresenceProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [isViewingResume, setIsViewingResume] = useState(false)
 
   const handleSocialChange = (
     network: keyof ProfileFormData["socialLinks"],
@@ -45,6 +48,16 @@ export function ProfessionalPresence({
     const file = e.target.files?.[0]
     if (file && onResumeUpload) {
       onResumeUpload(file)
+    }
+  }
+
+  const handleViewClick = async () => {
+    if (!onResumeView || isViewingResume) return
+    setIsViewingResume(true)
+    try {
+      await onResumeView()
+    } finally {
+      setIsViewingResume(false)
     }
   }
 
@@ -98,12 +111,10 @@ export function ProfessionalPresence({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      profile.resume.url &&
-                      window.open(profile.resume.url, "_blank")
-                    }
+                    disabled={isViewingResume}
+                    onClick={handleViewClick}
                   >
-                    View Resume
+                    {isViewingResume ? "Opening..." : "View Resume"}
                   </Button>
                   <Button size="sm" onClick={handleUploadClick}>
                     Replace Resume

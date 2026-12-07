@@ -102,3 +102,17 @@ export async function removeResume() {
 
   return response.status === 204 ? null : response.json().catch(() => null)
 }
+
+export async function fetchResumeBlob(): Promise<Blob> {
+  const userId = await getAuthenticatedUserId()
+  const response = await authenticatedFetch(`/resumes/${userId}/download`, {
+    method: "GET",
+  })
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => null)
+    throw new Error(text || "Failed to load resume")
+  }
+
+  return response.blob()
+}

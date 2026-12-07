@@ -8,6 +8,7 @@ import {
   uploadResume,
   getResume,
   removeResume,
+  fetchResumeBlob,
 } from "~/lib/api/users"
 import { ProfileHeader } from "~/components/profile/profile-header"
 import { IdentityCard } from "~/components/profile/identity-card"
@@ -331,6 +332,34 @@ export default function ProfilePage() {
     }
   }
 
+  const handleResumeView = async () => {
+    if (!user) return
+    setUploadError(null)
+    try {
+      const blob = await fetchResumeBlob()
+      const pdfBlob =
+        blob.type === "application/pdf"
+          ? blob
+          : new Blob([blob], { type: "application/pdf" })
+      const blobUrl = URL.createObjectURL(pdfBlob)
+      const opened = window.open(blobUrl, "_blank", "noopener,noreferrer")
+      if (!opened) {
+        const link = document.createElement("a")
+        link.href = blobUrl
+        link.download = profile.resume.fileName || "resume.pdf"
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    } catch (err: any) {
+      console.error("Failed to view resume:", err)
+      setUploadError(
+        err?.message || "Could not open resume. Please try again."
+      )
+    }
+  }
+
   const [uploadError, setUploadError] = useState<string | null>(null)
 
   // Fetch resume info separately so the UI can reflect uploaded resume
@@ -377,6 +406,7 @@ export default function ProfilePage() {
             onFormChange={handleFormChange}
             onResumeUpload={handleResumeUpload}
             onResumeRemove={handleResumeRemove}
+            onResumeView={handleResumeView}
             uploadError={uploadError}
           />
 
